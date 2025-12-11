@@ -1,0 +1,32 @@
+# ignore R related files, Python cache, and system files and matlab
+**/*.Rhistory
+**/*.RData
+**/*.Rproj.user/
+**/__pycache__/
+**/*.pyc
+**/.DS_Store
+**/Thumbs.db
+# remove jupyter notebook checkpoints
+**/.ipynb_checkpoints/
+
+
+# ignore MATLAB related files
+**/*.asv
+**/*.mex*
+**/*.pdb
+**/*.slxc
+**/*.slxp
+**/*.slx
+**/*.mdl
+**/*.fig
+**/*.mexmaci64
+**/*.mexw64
+**/*.mexw32
+**/*.mlapp
+**/*.mlappinstall
+**/*.prj
+**/*.mexa64
+**/*.mexglx
+**/*.mexa32        
+**/*.mltbx
+**/*.matlab

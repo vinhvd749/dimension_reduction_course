@@ -1,0 +1,512 @@
+---
+title: "Exercise set 4"
+author: "Vinh Van"
+# pdf_document: null
+# geometry: margin=1cm
+date: Fed 18, 2025
+geometry: "left=2cm,right=2cm,top=1cm,bottom=1cm"
+output: pdf_document
+---
+# Part B: Linear Dimensionality Reduction, Continued
+## Problem B3: Principal Component Analysis of an Image
+
+```{r}
+#=====================================
+# This template shows how principal component analysis (PCA) 
+# can be used for image compression.
+# Created for the course DATA.STAT.770, author Jaakko Peltonen, 2021.
+#=====================================
+
+# Read the example image. The result will be a 3D matrix (pixel-rows * pixel-columns * color-channels)
+# If you do not have the png library installed, you can install it with the command install.packages("png")
+# install.packages("png")
+library(png);
+print("Reading in the image");
+imagematrix<-readPNG("staircase.png");
+
+# Reduce the image to grayscale, by taking the average value of the red, green, and blue color-channels.
+# The result will be a 2D matrix (pixel-rows * pixel-columns)
+print("Reducing the image to grayscale");
+# imagematrix<-(imagematrix[,,1]+imagematrix[,,2]+imagematrix[,,3])/3
+
+# Find out how many pixel-rows and pixel-columns there are.
+npixelrows<-nrow(imagematrix);
+npixelcolumns<-ncol(imagematrix);
+
+# Draw the original image on-screen with a grayscale colormap
+library(graphics)
+print("Drawing the image");
+image(1:npixelcolumns,1:npixelrows,t(imagematrix),col=gray.colors(256),ylim=c(npixelrows,1));
+title("Original image");
+
+# Divide the image into 10x10 pixel blocks (100 pixels in each block)
+blocksize_pixelrows<-10;
+blocksize_pixelcolumns<-10;
+
+# Find out how many rows and columns of 10x10 blocks fit inside the image.
+nblockrows<-floor(npixelrows/blocksize_pixelrows);
+nblockcolumns<-floor(npixelcolumns/blocksize_pixelcolumns);
+
+
+# Create a new matrix "featuredata" whose rows are the blocks (taken block-column by block-column, block-row by block-row from the image)
+# and whose columns are the 100 pixels of each block (taken pixel-column by pixel-column, pixel-row by pixel-row from each block).
+# The resulting "featuredata" matrix can be seen as a data set, where each block is a data item, and each block has a 100-dimensional
+# feature vector of pixel values.
+print("Creating the featuredata matrix");
+featuredata<-matrix(0,nblockcolumns*nblockrows,blocksize_pixelcolumns*blocksize_pixelrows);
+save_block_to_pos <-matrix(0,nblockcolumns*nblockrows,5);
+# Collect the pixel values in all blocks into the featuredata matrix
+featurerow_index <- 0;
+for (blockcolumn_index in 1:nblockcolumns)    # Go over each block column
+{
+  for (blockrow_index in 1:nblockrows)        # Go over each block row
+  {
+    featurerow_index<-featurerow_index+1;  # Row-index of this block in the featuredata matrix
+
+    # Compute the indices of the first and last pixel-columns in this block, and the first and last pixel-rows in this block
+    first_pixelcolumn <- (blockcolumn_index-1)*blocksize_pixelcolumns + 1;
+    last_pixelcolumn <- (blockcolumn_index-1)*blocksize_pixelcolumns + blocksize_pixelcolumns;
+    first_pixelrow <- (blockrow_index-1)*blocksize_pixelrows + 1;
+    last_pixelrow <- (blockrow_index-1)*blocksize_pixelrows + blocksize_pixelrows;
+
+    # Extract the pixels belonging to the block from the image
+    blockpixels<-imagematrix[first_pixelrow:last_pixelrow,first_pixelcolumn:last_pixelcolumn];
+    
+    save_block_to_pos[featurerow_index, 1]<-featurerow_index
+    save_block_to_pos[featurerow_index, 2]<-first_pixelrow
+    save_block_to_pos[featurerow_index, 3]<-last_pixelrow
+    save_block_to_pos[featurerow_index, 4]<-first_pixelcolumn
+    save_block_to_pos[featurerow_index, 5]<-last_pixelcolumn
+
+    # Put the pixels column-by-column, row-by-row into the current row of the featuredata matrix
+    featuredata[featurerow_index,]<-t(blockpixels[1:(blocksize_pixelrows*blocksize_pixelcolumns)]);
+  }
+}
+```
+
+### B3.1-3
+
+```{r}
+# Insert your own code between these lines to solve this exercise. 
+#
+# Your code should create a new matrix "reconstructed_featuredata" which is the same size as "featuredata", 
+# but the feature values in each row have been reconstructed from a low-dimensional PCA projection of the original
+# 100-dimensional featuredata.
+#
+# Your code should also create a new matrix "principalcomponents" which has the same number of columns as 
+# "featuredata", and has as many rows as you have principal components. Each row of this matrix should contain 
+# the principal component projection direction for one of the principal components.
+#
+# The rest of the code below these lines assumes that the "reconstructed_featuredata" matrix and the 
+# "principalcomponents" matrix have been created. Note that the code draws two images: you will need to
+# press the Enter key to continue from the first image to the second.
+
+
+# Perform PCA on the featuredata matrix using svd on covariance matrix
+# encapsulate the PCA code in a function
+
+get_reconstructed_featuredata <- function(featuredata, num_component_keep){
+  # zero mean the featuredata
+  featuredata_mean<-colMeans(featuredata);
+  featuredata_centered<-featuredata-featuredata_mean;
+  # compute the covariance matrix
+  cov_matrix<-cov(featuredata_centered);
+  svd_result<-svd(cov_matrix);
+  # compute the principal components
+  principalcomponents<-svd_result$v;
+
+  # project the featuredata to the principal components
+  reconstructed_featuredata<-featuredata_centered %*% 
+                              principalcomponents[,1:num_component_keep] %*% 
+                              t(principalcomponents[,1:num_component_keep]) + featuredata_mean;
+  output <- list(reconstructed_featuredata, principalcomponents)
+  return(output)
+}
+
+# Function for showing reconstructed matrix as image
+plot_reconstructed_imagematrix <- function(reconstructed_featuredata){
+  reconstructed_imagematrix <- matrix(0,npixelrows,npixelcolumns);
+  
+  featurerow_index <- 0;
+  for (blockcolumn_index in 1:nblockcolumns)    # Go over each block column
+  {
+    for (blockrow_index in 1:nblockrows)        # Go over each block row
+    {
+      featurerow_index<-featurerow_index+1;  # Row-index of this block in the reconstructed_featuredata matrix
+  
+      # Create a pixel block of the correct size
+      blockpixels<-matrix(0,blocksize_pixelrows, blocksize_pixelcolumns);
+  
+      # Take the pixels column-by-column, row-by-row from the current row of the reconstructed_featuredata matrix
+      blockpixels[1:(blocksize_pixelrows*blocksize_pixelcolumns)] <- reconstructed_featuredata[featurerow_index,];
+  
+      # Compute the indices of the first and last pixel-columns in this block, and the first and last pixel-rows in this block
+      first_pixelcolumn <- (blockcolumn_index-1)*blocksize_pixelcolumns + 1;
+      last_pixelcolumn <- (blockcolumn_index-1)*blocksize_pixelcolumns + blocksize_pixelcolumns;
+      first_pixelrow <- (blockrow_index-1)*blocksize_pixelrows + 1;
+      last_pixelrow <- (blockrow_index-1)*blocksize_pixelrows + blocksize_pixelrows;
+  
+      # Place the pixels belonging to the block into the correct position in the reconstructed image
+      reconstructed_imagematrix[first_pixelrow:last_pixelrow,first_pixelcolumn:last_pixelcolumn] <- blockpixels;
+    }
+  }
+  
+  # Show the reconstructed image
+  # print("Drawing the reconstructed image");
+  image(1:npixelcolumns,1:npixelrows,t(reconstructed_imagematrix),col=gray.colors(256),ylim=c(npixelrows,1));
+  return(reconstructed_imagematrix)
+}
+
+```
+
+```{r}
+# Create a reconstructed image based on the "reconstructed_featuredata" matrix.
+print("Creating the reconstructed image");
+
+for (d in c(1, 2, 5, 10, 20, 30)) {
+  res <- get_reconstructed_featuredata(featuredata, d) ;
+  reconstructed_featuredata = res[[1]] ;
+  principalcomponents = res[[2]] ;
+  plot_reconstructed_imagematrix(reconstructed_featuredata)
+  title(sprintf("Reconstructed Image Using: %s principle components", d));
+}
+```
+
+### B3.4
+
+```{r}
+# Create an image of the principal component projection directions based on the "principalcomponents" matrix.
+print("Creating the principal components image");
+ncomponents<-dim(principalcomponents)[1];
+principalcomponents_imagematrix <- matrix(0,blocksize_pixelrows,ncomponents*blocksize_pixelcolumns);
+
+featurerow_index <- 0;
+for (component_index in 1:ncomponents)    # Go over each component
+{
+  # Create a pixel block of the correct size
+  blockpixels<-matrix(0,blocksize_pixelrows, blocksize_pixelcolumns);
+
+  # Take the pixels column-by-column, row-by-row from the current row of the principal component matrix
+  blockpixels[1:(blocksize_pixelrows*blocksize_pixelcolumns)] <- principalcomponents[component_index,];
+
+  # Compute the indices of the first and last pixel-columns in this block, and the first and last pixel-rows in this block
+  first_pixelcolumn <- (component_index-1)*blocksize_pixelcolumns + 1;
+  last_pixelcolumn <- (component_index-1)*blocksize_pixelcolumns + blocksize_pixelcolumns;
+  first_pixelrow <- 1;
+  last_pixelrow <- blocksize_pixelrows;
+
+  # Place the pixels belonging to the block into the correct position in the reconstructed image
+  principalcomponents_imagematrix[first_pixelrow:last_pixelrow,first_pixelcolumn:last_pixelcolumn] <- blockpixels;
+}
+
+# Show the reconstructed image
+print("Drawing the principal components image");
+image(1:dim(principalcomponents_imagematrix)[2],1:dim(principalcomponents_imagematrix)[1],t(principalcomponents_imagematrix),col=gray.colors(256),ylim=c(blocksize_pixelrows,1));
+title("Principal components of the image");
+```
+
+```{r}
+get_layer_of_reconstructed_featuredata <- function(featuredata, component_idx){
+  # zero mean the featuredata
+  featuredata_mean<-colMeans(featuredata);
+  featuredata_centered<-featuredata-featuredata_mean;
+  # compute the covariance matrix
+  cov_matrix<-cov(featuredata_centered);
+  svd_result<-svd(cov_matrix);
+  # compute the principal components
+  principalcomponents<-svd_result$v;
+
+  # project the featuredata to the principal components
+  reconstructed_featuredata<-featuredata_centered %*% 
+                              principalcomponents[,component_idx] %*% 
+                              t(principalcomponents[,component_idx]);
+  # output <- list(reconstructed_featuredata, principalcomponents)
+  return(reconstructed_featuredata)
+}
+
+f1 = get_layer_of_reconstructed_featuredata(featuredata, 1)
+f2 = get_layer_of_reconstructed_featuredata(featuredata, 2)
+f3 = get_layer_of_reconstructed_featuredata(featuredata, 3)
+
+i1 = plot_reconstructed_imagematrix(f1)
+title("Reconstructed: only 1st principle component");
+i2 = plot_reconstructed_imagematrix(f2)
+title("Reconstructed: only 2nd principle component");
+i3 = plot_reconstructed_imagematrix(f3)
+title("Reconstructed: only 3rd principle component");
+
+image(1:npixelcolumns,1:npixelrows,t(i1+i2+i3),col=gray.colors(256),ylim=c(npixelrows,1));
+title("Sum reconstruction");
+```
+
+#### Observations: We can see that components 2 and 3 capture the vertical pattern of staircases in the image. While component 1 capture a general light intensity pattern.
+
+## Problem B6: Independent Component Analysis for Compressing Images
+
+```{r}
+library("fastICA")
+
+featuredata_mean<-colMeans(featuredata);
+featuredata_centered<-featuredata-featuredata_mean;
+
+for (d in c(1, 2, 5, 10, 20, 30)){
+  a <- fastICA(featuredata_centered, d, verbose = F, alg.typ = "deflation", method='R')
+  S = a$S
+  
+  reconstructed_featuredata <- a$S %*% a$A + featuredata_mean
+  reconstructed_imagematrix <- matrix(0,npixelrows,npixelcolumns);
+    
+  featurerow_index <- 0;
+  for (blockcolumn_index in 1:nblockcolumns)    # Go over each block column
+  {
+    for (blockrow_index in 1:nblockrows)        # Go over each block row
+    {
+      featurerow_index<-featurerow_index+1;  # Row-index of this block in the reconstructed_featuredata matrix
+  
+      # Create a pixel block of the correct size
+      blockpixels<-matrix(0,blocksize_pixelrows, blocksize_pixelcolumns);
+  
+      # Take the pixels column-by-column, row-by-row from the current row of the reconstructed_featuredata matrix
+      blockpixels[1:(blocksize_pixelrows*blocksize_pixelcolumns)] <- reconstructed_featuredata[featurerow_index,];
+  
+      # Compute the indices of the first and last pixel-columns in this block, and the first and last pixel-rows in this block
+      first_pixelcolumn <- (blockcolumn_index-1)*blocksize_pixelcolumns + 1;
+      last_pixelcolumn <- (blockcolumn_index-1)*blocksize_pixelcolumns + blocksize_pixelcolumns;
+      first_pixelrow <- (blockrow_index-1)*blocksize_pixelrows + 1;
+      last_pixelrow <- (blockrow_index-1)*blocksize_pixelrows + blocksize_pixelrows;
+  
+      # Place the pixels belonging to the block into the correct position in the reconstructed image
+      reconstructed_imagematrix[first_pixelrow:last_pixelrow,first_pixelcolumn:last_pixelcolumn] <- blockpixels;
+    }
+  }
+  
+  # Show the reconstructed image
+  # print("Drawing the reconstructed image");
+  image(1:npixelcolumns,1:npixelrows,t(reconstructed_imagematrix),col=gray.colors(256),ylim=c(npixelrows,1));
+  title(sprintf("Reconstructed Image Using FastICA: %s sources", d));
+}
+```
+
+Observations: The results of FastICA and PCA look simmilar.
+
+
+```{r}
+# Now we will analyze FastICA's filters
+a <- fastICA(featuredata_centered, 3, verbose = F, alg.typ = "deflation", method='R')
+
+mixing = a$A
+mixing[2,] = 0
+mixing[3,] = 0
+f1 <- a$S %*% mixing
+
+mixing = a$A
+mixing[1,] = 0
+mixing[3,] = 0
+f2 <- a$S %*% mixing
+
+mixing = a$A
+mixing[1,] = 0
+mixing[2,] = 0
+f3 <- a$S %*% mixing
+
+i1 = plot_reconstructed_imagematrix(f1)
+title("FastICA: only 1st source");
+i2 = plot_reconstructed_imagematrix(f2)
+title("FastICA: only 2nd source");
+i3 = plot_reconstructed_imagematrix(f3)
+title("FastICA: only 3rd source");
+
+image(1:npixelcolumns,1:npixelrows,t(i1+i2+i3),col=gray.colors(256),ylim=c(npixelrows,1));
+title("Sum FastICA 3 sources reconstruction");
+```
+
+#### Observations: The orders of features catured are diffrent than the case of PCA. The 1st and 3rd source capture the staircase, the 2nd capture lighting intensity.
+
+## Problem B4: Principal Component Analysis of an Audio File
+
+```{r}
+library("tuneR");
+original<-readWave("the_entertainer.wav");
+originalvector<-as.matrix(original@left);
+nelements<-dim(originalvector)[1]*dim(originalvector)[2];
+blocksize<-100;
+nblocks<-floor(nelements/blocksize);
+featuredata<-matrix(0,nblocks,blocksize);
+for (blockindex in 1:nblocks)
+{
+  featuredata[blockindex,]<-t(originalvector[((blockindex-1)*blocksize+1):((blockindex-1)*blocksize+blocksize)]);
+}
+
+# -------------------your code begins here----------------
+
+# Insert your code here to compute a PCA reconstruction of the feature data into 
+# a new matrix called reconstructed_featuredata
+
+# Compute the mean of the feature data
+mean_featuredata<-apply(featuredata,2,mean);
+# standardize the feature data
+standardized_featuredata<-featuredata-mean_featuredata;
+# Compute the covariance matrix of the standardized feature data
+covariance_matrix<-cov(standardized_featuredata);
+# Perform SVD on the covariance matrix
+svd_result<-svd(covariance_matrix);
+# Extract the principal components
+principalcomponents<-svd_result$v;
+# Project the feature data to the principal components
+num_component_keep = 2
+reconstructed_featuredata<-standardized_featuredata %*%
+                            principalcomponents[,1:num_component_keep] %*%
+                            t(principalcomponents[,1:num_component_keep]) + 
+                          mean_featuredata;
+
+# round to nearest integer
+reconstructed_featuredata<-round(reconstructed_featuredata);  
+
+# if any number larger than max(featuredata) or smaller than min(featuredata), 
+# set it to max(featuredata) or min(featuredata)
+reconstructed_featuredata[reconstructed_featuredata>max(featuredata)]<-max(featuredata);
+reconstructed_featuredata[reconstructed_featuredata<min(featuredata)]<-min(featuredata);
+
+
+# -------------------your code ends here----------------
+
+
+reconstructedvector<-matrix(0,nblocks*blocksize,1);
+for (blockindex in 1:nblocks)
+{
+  reconstructedvector[((blockindex-1)*blocksize+1):((blockindex-1)*blocksize+blocksize)]<-t(reconstructed_featuredata[blockindex,]);
+}
+
+reconstructedaudio<-original;
+reconstructedaudio@left<-as.vector(reconstructedvector);
+# reconstructedaudio@right<-as.vector(reconstructedvector);
+
+writeWave(reconstructedaudio,"pca_musicreconstruction.wav");
+
+```
+
+Observations: The lower the number of components the more the signal is compressed to just the melody.
+
+## Problem B5: Independent Component Analysis for Separating Audio Mixtures
+
+### B5.A-B
+
+```{r}
+# install.packages("fastICA")
+library("fastICA")
+musicmix01<-readWave("musicmix01.wav");
+musicmix01_vector<-as.matrix(musicmix01@left);
+
+musicmix02<-readWave("musicmix02.wav");
+musicmix02_vector<-as.matrix(musicmix02@left);
+
+musicmix03<-readWave("musicmix03.wav");
+musicmix03_vector<-as.matrix(musicmix03@left);
+
+musicmix04<-readWave("musicmix04.wav");
+musicmix04_vector<-as.matrix(musicmix04@left);
+
+# zero-mean each mixture
+# musicmix01_vector = musicmix01_vector - mean(musicmix01_vector);
+# musicmix02_vector = musicmix02_vector - mean(musicmix02_vector);
+# musicmix03_vector = musicmix03_vector - mean(musicmix03_vector);
+# musicmix04_vector = musicmix04_vector - mean(musicmix04_vector);
+
+
+X = cbind(musicmix01_vector, musicmix02_vector, musicmix03_vector, musicmix04_vector)
+
+a <- fastICA(X, 4, verbose = F, alg.typ = "deflation", method='R')
+
+s1 = a$S[,1]
+s2 = a$S[,2]
+s3 = a$S[,3]
+s4 = a$S[,4]
+
+# resale the inverse signal
+s1 = round(s1*max(X)/max(s1))
+s2 = round(s2*max(X)/max(s2))
+s3 = round(s3*max(X)/max(s3))
+s4 = round(s4*max(X)/max(s4))
+
+# Secret Agent Rock
+reconstructedaudio_s1<-musicmix01;
+reconstructedaudio_s1@left<-as.vector(s1);
+writeWave(reconstructedaudio_s1,"s1.wav");
+
+# Bach's March Fur Die Arche
+reconstructedaudio_s2<-musicmix02;
+reconstructedaudio_s2@left<-as.vector(s2);
+writeWave(reconstructedaudio_s2,"s2.wav");
+
+# Bach's Goldberg Variations - my favorite
+reconstructedaudio_s3<-musicmix03;
+reconstructedaudio_s3@left<-as.vector(s3);
+writeWave(reconstructedaudio_s3,"s3.wav");
+
+# La grande porte de Kiev 
+reconstructedaudio_s4<-musicmix04;
+reconstructedaudio_s4@left<-as.vector(s4);
+writeWave(reconstructedaudio_s4,"s4.wav");
+```
+
+### B5.C
+
+```{r}
+musicmix01<-readWave("speechmix01.wav");
+musicmix01_vector<-as.matrix(musicmix01@left);
+
+musicmix02<-readWave("speechmix02.wav");
+musicmix02_vector<-as.matrix(musicmix02@left);
+
+musicmix03<-readWave("speechmix03.wav");
+musicmix03_vector<-as.matrix(musicmix03@left);
+
+musicmix04<-readWave("speechmix04.wav");
+musicmix04_vector<-as.matrix(musicmix04@left);
+
+# zero-mean each mixture
+# musicmix01_vector = musicmix01_vector - mean(musicmix01_vector);
+# musicmix02_vector = musicmix02_vector - mean(musicmix02_vector);
+# musicmix03_vector = musicmix03_vector - mean(musicmix03_vector);
+# musicmix04_vector = musicmix04_vector - mean(musicmix04_vector);
+
+
+X = cbind(musicmix01_vector, musicmix02_vector, musicmix03_vector, musicmix04_vector)
+
+a <- fastICA(X, 4, verbose = F, alg.typ = "deflation", method='R')
+
+s1 = a$S[,1]
+s2 = a$S[,2]
+s3 = a$S[,3]
+s4 = a$S[,4]
+
+# resale the inverse signal
+added_scale = 2
+s1 = round(s1*max(X)/max(s1) * added_scale)
+s2 = round(s2*max(X)/max(s2) * added_scale)
+s3 = round(s3*max(X)/max(s3) * added_scale)
+s4 = round(s4*max(X)/max(s4) * added_scale)
+
+# Some thing about sea creature, I guess it from Moby Dick
+reconstructedaudio_s1<-musicmix01;
+reconstructedaudio_s1@left<-as.vector(s1);
+writeWave(reconstructedaudio_s1,"speech_s1.wav");
+
+# About a man looking for a future wive, maybe Pride and Prejudice
+reconstructedaudio_s2<-musicmix02;
+reconstructedaudio_s2@left<-as.vector(s2);
+writeWave(reconstructedaudio_s2,"speech_s2.wav");
+
+# Someone diary, whom arrive at Vienna a go to Budapest, may be Dracula
+reconstructedaudio_s3<-musicmix03;
+reconstructedaudio_s3@left<-as.vector(s3);
+writeWave(reconstructedaudio_s3,"speech_s3.wav");
+
+# Alice’s Adventures in Wonderland
+reconstructedaudio_s4<-musicmix04;
+reconstructedaudio_s4@left<-as.vector(s4);
+writeWave(reconstructedaudio_s4,"speech_s4.wav");
+```
+
+## Problem B7: Linear Discriminant Analysis
+
